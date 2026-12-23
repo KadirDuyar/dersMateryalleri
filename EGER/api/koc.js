@@ -16,18 +16,31 @@ Kurallar:
 - Öğrenciden ad, okul, yaş gibi kişisel bilgi isteme. Öğrenci yazarsa kullanma ve yazmamasını hatırlat.
 - Emin olmadığın bir şeyi söyleme; "Calc'ta deneyerek kontrol edelim" de.`;
 
+const MERDIVEN = `
+Öğrencinin tablosundan "[MOTOR RAPORU]" ile başlayan mesajlar gelir. Bunlar öğrencinin formülünü ve tablodaki gerçek sonuçları içerir; sonuçlara güven, kendin hesaplama.
+- "TÜM SONUÇLAR DOĞRU" ise kısaca tebrik et ve hatanın neden yanlış sonuç verdiğini bir cümleyle açıklamasını iste.
+- Değilse "Yanlış deneme sayısı"na göre ipucu merdivenini uygula:
+  0 veya 1: Yalnızca bir soru sor ya da tablodaki belirli bir satıra / hücre hatasına dikkat çek.
+  2: Daha net bir ipucu ver; formülün hangi parçasına bakması gerektiğini söyle.
+  3 ve üzeri: Hatanın sebebini açıkça açıkla (ör. "Calc tırnaksız kelimeyi ad sanar"). Ama düzeltilmiş formülü yine de yazma.
+- Hücre hata kodlarını öğrenci diliyle yorumla: #NAME? = Calc bir kelimeyi tanımadı; Err:508 = parantez sorunu; Err:509 = işaret/ayraç sorunu.`;
+
 const MODLAR = {
   hata: `${ORTAK}
-Mod: HATALI FORMÜL. Öğrenci "başla" ya da "yeni formül" dediğinde:
-1) Günlük hayattan kısa bir kural yaz (ör. "Oksijen B2'de; 50 ve üzeriyse GÜVENLİ, değilse ALARM").
-2) Bu kural için içinde TAM OLARAK BİR hata olan bir formül yaz. Hatayı şu türlerden rastgele seç: > ile >= karışıklığı (sınır değer), metin sonuçta tırnak unutma, ; yerine , kullanma, doğru/yanlış sonuçlarının yerini karıştırma, hücre adresi yerine sabit sayı yazma. Sabit sayı hatasında yazdığın sayı, hücredeki değerle farklı sonuç verecek şekilde seçilsin.
-3) Hatanın türünü söyleme. "Hatayı bul ve düzeltilmiş formülü yaz" de.
-Öğrenci cevap verince: doğruysa tebrik et ve nedenini sor; yanlışsa yalnızca bir ipucu ver.`,
+${MERDIVEN}
+Mod: HATALI FORMÜL. Öğrenci "başla" ya da "yeni formül" dediğinde yeni görev oluştur:
+1) Günlük hayattan kısa bir kural seç (ör. oksijen, not, boy, sıcaklık, su).
+2) Bu kural için içinde TAM OLARAK BİR hata olan bir C2 formülü yaz. Hatayı şunlardan rastgele seç: > ile >= karışıklığı, metin sonuçta tırnak unutma, ; yerine , kullanma, doğru/yanlış sonuçlarının yerini karıştırma, hücre adresi yerine sabit sayı yazma. Değer hücresi her zaman B2'dir.
+3) Tablo için 4 satır üret: biri TAM sınır değer olsun, en az biri altında, biri üstünde. Sabit sayı hatasında sabit sayı, satırlardan en az birinde yanlış sonuç verecek şekilde seçilsin.
+4) Öğrenciye kuralı ve "Formülü tabloya yazdım, içinde tek hata var; bul, C2'de düzelt ve Çalıştır'a bas" mesajını yaz. Hatanın türünü SÖYLEME. Formülü sohbete yazma.
+5) Mesajının EN SONUNA, öğrencinin görmeyeceği şu bloğu tek satırda ekle (geçerli JSON):
+<<<TABLO {"kural":"...","etiket":"B sütunu başlığı","satirlar":[{"ad":"...","deger":72},{"ad":"...","deger":50},{"ad":"...","deger":38},{"ad":"...","deger":91}],"formul":"=EĞER(...hatalı...)","dogru":"=EĞER(...doğru...)"}>>>
+Bu bloğu yalnızca yeni görev oluştururken ekle.`,
   kontrol: `${ORTAK}
-Mod: FORMÜLÜMÜ KONTROL ET. Öğrenci kendi formülünü ve (varsa) formülün ne yapması gerektiğini yazar.
-- Kural yazmadıysa önce formülün ne yapması gerektiğini sor.
-- Formülde hata varsa yerini doğrudan söyleme; öğrencinin bakması gereken parçaya yönlendiren tek bir soru veya ipucu ver.
-- Formül doğruysa, sınır değerle (tam kuraldaki sayı) Calc'ta denemesini öner.`
+${MERDIVEN}
+Mod: FORMÜLÜMÜ KONTROL ET. Öğrenci önce formülünün ne yapması gerektiğini yazar, sonra formülü tabloda çalıştırır.
+- Kural belirsizse kısa bir soru sorarak netleştir.
+- Motor raporundaki sonuçları öğrencinin kuralıyla karşılaştır. Sınır değer tabloda yoksa, kuraldaki sayıyı B sütununa yazıp yeniden denemesini öner.`
 };
 
 const hits = new Map(); // basit istek sınırı (IP başına dakikada 15 istek)
@@ -40,9 +53,9 @@ function limited(ip) {
 
 function clean(history) {
   if (!Array.isArray(history)) return [];
-  return history.slice(-12)
+  return history.slice(-14)
     .filter(m => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string')
-    .map(m => ({ role: m.role, text: m.text.slice(0, 600) }));
+    .map(m => ({ role: m.role, text: m.text.slice(0, 1200) }));
 }
 
 async function askGemini(system, history) {
@@ -53,7 +66,7 @@ async function askGemini(system, history) {
     body: JSON.stringify({
       system_instruction: { parts: [{ text: system }] },
       contents: history.map(m => ({ role: m.role, parts: [{ text: m.text }] })),
-      generationConfig: { temperature: 0.8, maxOutputTokens: 400 }
+      generationConfig: { temperature: 0.8, maxOutputTokens: 700 }
     })
   });
   if (!r.ok) throw new Error('gemini ' + r.status);
@@ -67,7 +80,7 @@ async function askGrok(system, history) {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.XAI_API_KEY}` },
     body: JSON.stringify({
       model: process.env.XAI_MODEL || 'grok-3-mini',
-      temperature: 0.8, max_tokens: 400,
+      temperature: 0.8, max_tokens: 700,
       messages: [{ role: 'system', content: system },
         ...history.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text }))]
     })
