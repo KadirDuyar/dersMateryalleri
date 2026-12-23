@@ -1,9 +1,8 @@
 // YZ Koçu – Vercel sunucu fonksiyonu
 // API anahtarı yalnızca burada, ortam değişkeninde durur; tarayıcıya hiç gitmez.
 // Ortam değişkenleri:
-//   KOC_PROVIDER = "gemini" (varsayılan) veya "grok"
-//   GEMINI_API_KEY, GEMINI_MODEL (varsayılan: gemini-2.5-flash)
-//   XAI_API_KEY,    XAI_MODEL    (varsayılan: grok-3-mini)
+//   GROQ_API_KEY (zorunlu, console.groq.com)
+//   GROQ_MODEL   (isteğe bağlı, varsayılan: openai/gpt-oss-120b)
 // Öğrenci mesajları kaydedilmez; sunucu yalnızca isteği iletip cevabı döndürür.
 
 const ORTAK = `Sen 6. sınıf öğrencilerine LibreOffice Calc'ta EĞER fonksiyonunu öğreten "YZ Koçu"sun.
@@ -41,7 +40,7 @@ Bu bloğu yalnızca yeni görev oluştururken ekle.`,
   kontrol: `${ORTAK}
 ${MERDIVEN}
 Mod: FORMÜLÜMÜ KONTROL ET. Öğrenci önce formülünün ne yapması gerektiğini yazar, sonra formülü tabloda çalıştırır.
-- Kural belirsizse kısa bir soru sorarak netleştir.
+- Kural yoksa ya da belirsizse: formülün ne yaptığını öğrencinin diliyle tek cümlede anlat (ör. "Formülün, B2 20'den büyükse GEÇTİ yazıyor") ve bunun istediği şey olup olmadığını sor. Aynı cümleyi tekrar tekrar yazma.
 - Motor raporundaki sonuçları öğrencinin kuralıyla karşılaştır. Sınır değer tabloda yoksa, kuraldaki sayıyı B sütununa yazıp yeniden denemesini öner.`
 };
 
@@ -60,41 +59,24 @@ function clean(history) {
     .map(m => ({ role: m.role, text: m.text.slice(0, 1200) }));
 }
 
-async function askGemini(system, history) {
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+async function askGroq(system, history) {
+  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
     body: JSON.stringify({
-      system_instruction: { parts: [{ text: system }] },
-      contents: history.map(m => ({ role: m.role, parts: [{ text: m.text }] })),
-      generationConfig: { temperature: 0.8, maxOutputTokens: 700 }
-    })
-  });
-  if (!r.ok) throw new Error('gemini ' + r.status);
-  const j = await r.json();
-  return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
-}
-
-async function askGrok(system, history) {
-  const r = await fetch('https://api.x.ai/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.XAI_API_KEY}` },
-    body: JSON.stringify({
-      model: process.env.XAI_MODEL || 'grok-3-mini',
-      temperature: 0.8, max_tokens: 700,
+      model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+      temperature: 0.7, max_tokens: 1500, reasoning_effort: 'low',
       messages: [{ role: 'system', content: system },
         ...history.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text }))]
     })
   });
-  if (!r.ok) throw new Error('grok ' + r.status);
+  if (!r.ok) throw new Error('groq ' + r.status + ' ' + (await r.text()).slice(0, 200));
   const j = await r.json();
   return (j.choices?.[0]?.message?.content || '').trim();
 }
 
 export default async function handler(req, res) {
-  const provider = (process.env.KOC_PROVIDER || 'gemini').toLowerCase();
-  const hasKey = provider === 'grok' ? !!process.env.XAI_API_KEY : !!process.env.GEMINI_API_KEY;
+  const hasKey = !!process.env.GROQ_API_KEY;
 
   if (req.method === 'GET') return res.status(hasKey ? 200 : 503).json({ ok: hasKey });
   if (req.method !== 'POST') return res.status(405).end();
@@ -109,9 +91,10 @@ export default async function handler(req, res) {
   if (!history.length || history[history.length - 1].role !== 'user') return res.status(400).json({ error: 'bad input' });
 
   try {
-    const reply = provider === 'grok' ? await askGrok(MODLAR[mode], history) : await askGemini(MODLAR[mode], history);
+    const reply = await askGroq(MODLAR[mode], history);
     return res.status(200).json({ reply: reply || 'Bir sorun oldu, tekrar dener misin?' });
   } catch (e) {
+    console.error(e.message);
     return res.status(502).json({ error: 'upstream' });
   }
 }
