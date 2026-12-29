@@ -1,6 +1,6 @@
-# Ders Materyalleri
+# 6. Sınıf Bilişim Dersi Etkinlikleri ve Oyunları
 
-Bilişim Teknolojileri dersi için oyunlaştırılmış etkinlikler. Hepsi tarayıcıda açılır, kurulum gerekmez.
+6. sınıf **Bilişim Teknolojileri ve Yazılım** dersi için oyunlaştırılmış, ücretsiz ders materyalleri. Hepsi tarayıcıda açılır, kurulum gerekmez.
 
 **Hepsi bir arada: [kadirduyar.github.io/dersMateryalleri](https://kadirduyar.github.io/dersMateryalleri/)**
 
@@ -12,6 +12,13 @@ Bilişim Teknolojileri dersi için oyunlaştırılmış etkinlikler. Hepsi taray
 | [Operasyon: ARES-6](https://kadirduyar.github.io/dersMateryalleri/ARES-6.html) | E-Tablo: EĞER | Mars üssünün kararlarını EĞER fonksiyonuyla sen ver. Astronotu koru, reaktörü yönet, formül yapbozunu çöz. (3 görev ve hata avı) |
 
 ARES-6'nın iki sürümü daha var: [Kriyo-Uyku ve Kargo görevli](https://kadirduyar.github.io/dersMateryalleri/uyg.html) ve [YZ Koçlu](https://kadirduyar.github.io/dersMateryalleri/EGER/index.html). YZ Koçu, GitHub Pages üzerinde çevrimdışı modda hazır formül bankasıyla çalışır.
+
+## Konular
+
+- **Yapay zekâ:** yapay zekâda verinin rolü (BTY.6.5.1), veri etiketleme, veri türleri, örüntü, model eğitme, girdi-işlem-çıktı, istem (prompt) yazma, bilgi doğrulama, kişisel verilerin korunması
+- **Yazılım lisansları:** lisanslı, ücretsiz (freeware), deneme (trial), demo, beta ve açık kaynak kodlu yazılım, korsan yazılım
+- **E-tablo (elektronik tablolama):** EĞER fonksiyonu, toplam, en büyük, en küçük ve ortalama
+- **Çevre:** karbon ayak izi hesaplama
 
 ## İndirilecek dosya
 
