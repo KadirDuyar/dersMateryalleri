@@ -11,7 +11,7 @@ Bilişim Teknolojileri dersi için oyunlaştırılmış etkinlikler. Hepsi taray
 | [Karbon Ayak İzim](https://kadirduyar.github.io/dersMateryalleri/karbon_ayak_izi.html) | Çevre | Günlük alışkanlıklarının Dünya’da bıraktığı izi hesapla, nereden geldiğini keşfet ve küçültmek için söz ver. (Hesaplama ve bilgi yarışması) |
 | [Operasyon: ARES-6](https://kadirduyar.github.io/dersMateryalleri/ARES-6.html) | E-Tablo: EĞER | Mars üssünün kararlarını EĞER fonksiyonuyla sen ver. Astronotu koru, reaktörü yönet, formül yapbozunu çöz. (3 görev ve hata avı) |
 
-ARES-6'nın iki sürümü daha var: [Kriyo-Uyku ve Kargo görevli](https://kadirduyar.github.io/dersMateryalleri/uyg.html) ve [YZ Koçlu](https://kadirduyar.github.io/dersMateryalleri/EGER/index.html). YZ Koçu, GitHub Pages üzerinde çevrimdışı modda hazır formül bankasıyla çalışır. Yapay zekâya bağlamak için [kurulum notuna](EGER/README.txt) bak.
+ARES-6'nın iki sürümü daha var: [Kriyo-Uyku ve Kargo görevli](https://kadirduyar.github.io/dersMateryalleri/uyg.html) ve [YZ Koçlu](https://kadirduyar.github.io/dersMateryalleri/EGER/index.html). YZ Koçu, GitHub Pages üzerinde çevrimdışı modda hazır formül bankasıyla çalışır.
 
 ## İndirilecek dosya
 
