@@ -1,2 +1,26 @@
-# Cyber-Notes
-Coming soon 
+# Ders Materyalleri
+
+Bilişim Teknolojileri dersi için oyunlaştırılmış etkinlikler. Hepsi tarayıcıda açılır, kurulum gerekmez.
+
+**Hepsi bir arada: [kadirduyar.github.io/dersMateryalleri](https://kadirduyar.github.io/dersMateryalleri/)**
+
+| Etkinlik | Konu | İçerik |
+|---|---|---|
+| [Robot Fabrikası](https://kadirduyar.github.io/dersMateryalleri/robot-fabrikasi.html) | Yapay Zekâ | Yapay zekâ veriyle nasıl öğrenir? Veriyi etiketle, modeli eğit, komut yaz, uydurma bilgiyi yakala. Her görev robotuna yeni bir parça takar. (12 görev, final ve 3 ek oyun) |
+| [Lisans Dedektifleri](https://kadirduyar.github.io/dersMateryalleri/lisans-dedektifleri.html) | Yazılım Lisansları | Demo mu, deneme sürümü mü, korsan mı? İpuçlarını topla, yazılımın türünü bul ve kararını kanıtla. (10 dosya ve 3 ek görev) |
+| [Karbon Ayak İzim](https://kadirduyar.github.io/dersMateryalleri/karbon_ayak_izi.html) | Çevre | Günlük alışkanlıklarının Dünya’da bıraktığı izi hesapla, nereden geldiğini keşfet ve küçültmek için söz ver. (Hesaplama ve bilgi yarışması) |
+| [Operasyon: ARES-6](https://kadirduyar.github.io/dersMateryalleri/ARES-6.html) | E-Tablo: EĞER | Mars üssünün kararlarını EĞER fonksiyonuyla sen ver. Astronotu koru, reaktörü yönet, formül yapbozunu çöz. (3 görev ve hata avı) |
+
+ARES-6'nın iki sürümü daha var: [Kriyo-Uyku ve Kargo görevli](https://kadirduyar.github.io/dersMateryalleri/uyg.html) ve [YZ Koçlu](https://kadirduyar.github.io/dersMateryalleri/EGER/index.html). YZ Koçu, GitHub Pages üzerinde çevrimdışı modda hazır formül bankasıyla çalışır. Yapay zekâya bağlamak için [kurulum notuna](EGER/README.txt) bak.
+
+## İndirilecek dosya
+
+- [9. hafta e-tablo uygulaması](hafta-9_Uygulama.ods) (ODS): not tablosunda toplam, en büyük, en küçük ve ortalama hesaplama
+
+## Sınıfta kullanım
+
+1. Etkinliğin `.html` dosyasını indir.
+2. Dosya paylaşımıyla ya da USB bellekle öğrenci bilgisayarlarına kopyala.
+3. Çift tıkla, tarayıcıda açılsın.
+
+**Robot Fabrikası için:** Sol üstteki başlığa 5 kez tıklamak bütün atölyeleri açar. Yeni sınıf "Yeni oyuncu" düğmesiyle başlamalı, çünkü oyun ilerlemeyi o bilgisayarda saklar.
