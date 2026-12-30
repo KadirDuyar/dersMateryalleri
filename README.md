@@ -31,3 +31,14 @@ ARES-6'nın iki sürümü daha var: [Kriyo-Uyku ve Kargo görevli](https://kadir
 3. Çift tıkla, tarayıcıda açılsın.
 
 **Robot Fabrikası için:** Sol üstteki başlığa 5 kez tıklamak bütün atölyeleri açar. Yeni sınıf "Yeni oyuncu" düğmesiyle başlamalı, çünkü oyun ilerlemeyi o bilgisayarda saklar.
+
+## Skor tablolu sürüm (sınıf içi yarışma)
+
+[`robot-fabrikasi-skor`](robot-fabrikasi-skor) klasörü, Robot Fabrikası'nı öğretmen bilgisayarından sınıfa açar ve puanları canlı bir tabloda gösterir. Python 3.8 veya üstü yeterlidir.
+
+1. Klasörü öğretmen bilgisayarına indir, `BASLAT.bat` dosyasına çift tıkla (ya da `python baslat.py`).
+2. İlk açılışta güvenlik duvarı izni için **Evet**'e bas. İzin sadece yerel ağ içindir.
+3. Çocuklar tarayıcıya `http://robot.local` ya da ekranda yazan sayısal adresi yazar.
+4. Her yeni sınıfta skor sayfasından **Yeni sınıf başlat**'a bas.
+
+Skorlar yalnızca öğretmen bilgisayarındaki `skorlar.json` dosyasında tutulur, internete gönderilmez. Güvenlik duvarı iznini silmek için: `python baslat.py --kaldir`
