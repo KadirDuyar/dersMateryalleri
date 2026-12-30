@@ -34,11 +34,20 @@ ARES-6'nın iki sürümü daha var: [Kriyo-Uyku ve Kargo görevli](https://kadir
 
 ## Skor tablolu sürüm (sınıf içi yarışma)
 
-[`robot-fabrikasi-skor`](robot-fabrikasi-skor) klasörü, Robot Fabrikası'nı öğretmen bilgisayarından sınıfa açar ve puanları canlı bir tabloda gösterir. Python 3.8 veya üstü yeterlidir.
+[`robot-fabrikasi-skor`](robot-fabrikasi-skor) klasörü, Robot Fabrikası'nı öğretmen bilgisayarından sınıfa açar ve puanları canlı bir tabloda gösterir. Pardus'ta ek kurulum gerekmez, öğrenci bilgisayarlarına hiçbir şey yüklenmez.
 
-1. Klasörü öğretmen bilgisayarına indir, `BASLAT.bat` dosyasına çift tıkla (ya da `python baslat.py`).
-2. İlk açılışta güvenlik duvarı izni için **Evet**'e bas. İzin sadece yerel ağ içindir.
-3. Çocuklar tarayıcıya `http://robot.local` ya da ekranda yazan sayısal adresi yazar.
-4. Her yeni sınıfta skor sayfasından **Yeni sınıf başlat**'a bas.
+**Pardus:** Öğretmen bilgisayarında uçbirimi aç, şunu yapıştır:
 
-Skorlar yalnızca öğretmen bilgisayarındaki `skorlar.json` dosyasında tutulur, internete gönderilmez. Güvenlik duvarı iznini silmek için: `python baslat.py --kaldir`
+```bash
+mkdir -p ~/robot-fabrikasi && cd ~/robot-fabrikasi && wget -O baslat.py https://kadirduyar.github.io/dersMateryalleri/robot-fabrikasi-skor/baslat.py && python3 baslat.py
+```
+
+Sonraki derslerde `python3 ~/robot-fabrikasi/baslat.py` yeterli. Uygulama menüsüne kısayol eklemek için `python3 ~/robot-fabrikasi/baslat.py --kisayol`.
+
+**Windows:** Klasörü indir, `BASLAT.bat` dosyasına çift tıkla (Python 3.7 veya üstü gerekir).
+
+1. Ağ ayarları için parola ya da izin istenirse ver.
+2. Çocuklar tarayıcıya `http://robot.local` ya da ekranda yazan sayısal adresi yazar.
+3. Her yeni sınıfta skor sayfasından **Yeni sınıf başlat**'a bas.
+
+Skorlar yalnızca öğretmen bilgisayarındaki `skorlar.json` dosyasında tutulur, internete gönderilmez. Eklenen izni silmek için `--kaldir` seçeneğiyle çalıştır.

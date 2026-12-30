@@ -3,13 +3,16 @@
 """
 ROBOT FABRİKASI - skor tablolu sınıf sunucusu (öğretmen bilgisayarında çalışır)
 
-  python baslat.py            Her şeyi ayarlar, sunucuyu açar, skor tablosunu gösterir
-  python baslat.py --kaldir   Güvenlik duvarına eklenen izni siler
-  python baslat.py --yerel    Sadece bu bilgisayarda dener, güvenlik duvarına dokunmaz
+Pardus'ta (Windows'ta python3 yerine python yaz):
+  python3 baslat.py             Her şeyi ayarlar, sunucuyu açar, skor tablosunu gösterir
+  python3 baslat.py --kisayol   Uygulama menüsüne "Robot Fabrikası Sunucusu" ekler
+  python3 baslat.py --ad lab2   robot.local yerine lab2.local kullanır (okulda iki sunucu varsa)
+  python3 baslat.py --kaldir    Güvenlik duvarına eklenen izni ve kısayolu siler
+  python3 baslat.py --yerel     Sadece bu bilgisayarda dener, hiçbir ayara dokunmaz
 
-Ek kurulum gerekmez, Python 3.8+ yeterlidir. Durdurmak için: Ctrl+C
+Ek kurulum gerekmez, Python 3.7+ yeterlidir. Durdurmak için: Ctrl+C
 """
-import argparse, ctypes, json, os, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, urllib.request, webbrowser
+import argparse, atexit, ctypes, json, os, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 KLASOR = os.path.dirname(os.path.abspath(__file__))
@@ -22,6 +25,9 @@ KURAL = "Robot Fabrikasi Sinif Sunucusu"
 GOREVLER = ("bant av piksel oruntu bahce agac hat ressam kaynak uydurma kalkan anket patron").split()
 EN_COK_OYUNCU = 200
 WIN = os.name == "nt"
+KISAYOL = os.path.expanduser("~/.local/share/applications/robot-fabrikasi-sunucu.desktop")
+OZEL_AGLAR = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+PORT_SINIRI = "/proc/sys/net/ipv4/ip_unprivileged_port_start"
 
 
 # ------------------------------------------------------------------ skorlar
@@ -222,6 +228,11 @@ def ip_listesi():
         l += socket.gethostbyname_ex(socket.gethostname())[2]
     except OSError:
         pass
+    if not WIN:                         # Debian/Pardus'ta bilgisayar adı 127.0.1.1 döner
+        try:
+            l += re.findall(r"(?<!\S)\d+(?:\.\d+){3}(?!\S)", subprocess.run(["hostname", "-I"], capture_output=True, text=True).stdout)
+        except OSError:
+            pass
     return [i for n, i in enumerate(l) if i and i not in l[:n] and not i.startswith(("127.", "169.254."))]
 
 
@@ -257,11 +268,26 @@ def mdns_yanit(paket, ip):
     return None
 
 
+def avahi_yayinla(ip):
+    """Pardus'taki Avahi hizmeti adı duyurabiliyorsa onu kullanır."""
+    komut = shutil.which("avahi-publish")
+    if WIN or not komut:
+        return False
+    p = subprocess.Popen([komut, "-a", "-R", AD, ip], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        p.wait(1.5)
+        return False                    # hemen kapandıysa hizmet yok ya da ad kullanımda
+    except subprocess.TimeoutExpired:
+        atexit.register(p.terminate)
+        return True
+
+
 def mdns_calistir():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     if hasattr(socket, "SO_REUSEPORT"):
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+    s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
     s.bind(("", 5353))
     for ip in ip_listesi():
         try:
@@ -314,16 +340,59 @@ def duvar_komutlari():
     return "%sTCP localport=%s & %sUDP localport=5353" % (ek, ",".join(map(str, PORTLAR)), ek)
 
 
-def duvar_ac(port):
+def duvar_ac():
     if WIN:
         if kural_var():
             return True
         print("  Güvenlik duvarı izni gerekiyor. Açılan pencerede EVET'e bas...")
         return yonetici_calistir(duvar_komutlari()) and kural_var()
-    if shutil.which("ufw"):
-        print("  ufw için yönetici parolası istenebilir...")
-        return all(subprocess.run(["sudo", "ufw", "allow", k, "comment", KURAL]).returncode == 0 for k in ("%d/tcp" % port, "5353/udp"))
-    return True
+    ufw = sistem_komutu("ufw")
+    if not ufw:
+        return True                     # Pardus'ta ufw yoksa engel de yoktur
+    c = sudo(ufw, "status")
+    if c is None:
+        return False
+    return "inactive" in c or all(sudo(ufw, *k) is not None for k in ufw_kurallari())
+
+
+def sistem_komutu(ad):
+    return shutil.which(ad, path=os.environ.get("PATH", "") + ":/usr/sbin:/sbin")
+
+
+def sudo(*komut):
+    """Yalnızca bu komutu yönetici olarak çalıştırır. Başarısızsa None döner."""
+    try:
+        r = subprocess.run(([] if os.geteuid() == 0 else ["sudo"]) + ["env", "LC_ALL=C"] + list(komut), stdout=subprocess.PIPE, universal_newlines=True)
+    except OSError:
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def ufw_kurallari():
+    return [["allow", "proto", t, "from", ag, "to", "any", "port", p] for ag in OZEL_AGLAR
+            for t, p in (("tcp", ",".join(map(str, PORTLAR))), ("udp", "5353"))]
+
+
+def port_ac(adres):
+    """Boş portu bulup sunucuyu açar. Linux'ta 80 için sınır bir anlığına indirilir, port alınınca geri konur."""
+    for port in PORTLAR:
+        eski = None
+        if not WIN and port < 1024 and adres != "127.0.0.1" and os.geteuid() != 0:
+            try:
+                with open(PORT_SINIRI) as f:
+                    sinir = int(f.read())
+            except (OSError, ValueError):
+                sinir = 0
+            if sinir > port and sudo(sistem_komutu("sysctl") or "sysctl", "-w", "net.ipv4.ip_unprivileged_port_start=%d" % port) is not None:
+                eski = sinir
+        try:
+            return Sunucu((adres, port), Istek), port
+        except OSError:
+            print("  Port %d kullanılamıyor." % port)
+        finally:
+            if eski is not None:
+                sudo(sistem_komutu("sysctl") or "sysctl", "-w", "net.ipv4.ip_unprivileged_port_start=%d" % eski)
+    return None, 0
 
 
 def duvar_kapat():
@@ -332,9 +401,24 @@ def duvar_kapat():
             return print("Silinecek izin yok.")
         yonetici_calistir('netsh advfirewall firewall delete rule name="%s"' % KURAL)
         print("İzin silindi." if not kural_var() else "İzin silinemedi.")
-    elif shutil.which("ufw"):
-        for k in ["%d/tcp" % p for p in PORTLAR] + ["5353/udp"]:
-            subprocess.run(["sudo", "ufw", "delete", "allow", k])
+        return
+    if os.path.exists(KISAYOL):
+        os.remove(KISAYOL)
+        print("Kısayol silindi.")
+    ufw = sistem_komutu("ufw")
+    if ufw:
+        print("İzin silindi." if all(sudo(ufw, "delete", *k) is not None for k in ufw_kurallari()) else "Silinecek izin yok ya da silinemedi.")
+
+
+def kisayol_ekle():
+    if WIN:
+        return print("Windows'ta BASLAT.bat dosyasını kullan.")
+    os.makedirs(os.path.dirname(KISAYOL), exist_ok=True)
+    kacis = lambda y: '"%s"' % re.sub(r'(["`$\\])', r"\\\\\1", y).replace("%", "%%")
+    with open(KISAYOL, "w", encoding="utf-8") as f:
+        f.write("[Desktop Entry]\nType=Application\nName=Robot Fabrikası Sunucusu\nComment=Skor tablolu sınıf oyunu\n"
+                "Exec=%s %s --bekle\nIcon=applications-games\nTerminal=true\nCategories=Education;\n" % (kacis(sys.executable), kacis(os.path.abspath(__file__))))
+    print("Uygulama menüsüne eklendi: Robot Fabrikası Sunucusu")
 
 
 # ------------------------------------------------------------------ başlat
@@ -356,46 +440,52 @@ def sayfalari_hazirla():
 def main():
     a = argparse.ArgumentParser(description="Robot Fabrikası sınıf sunucusu")
     a.add_argument("--kaldir", action="store_true", help="güvenlik duvarı iznini sil")
+    a.add_argument("--kisayol", action="store_true", help="uygulama menüsüne kısayol ekle (Pardus)")
+    a.add_argument("--ad", help="robot.local yerine kullanılacak ad, örnek: lab2")
     a.add_argument("--yerel", action="store_true", help="sadece bu bilgisayarda çalış")
     a.add_argument("--port", type=int, help="başka bir port kullan")
     a.add_argument("--kayit", default=KAYIT, help=argparse.SUPPRESS)
+    a.add_argument("--bekle", action="store_true", help=argparse.SUPPRESS)
     a.add_argument("--acma", action="store_true", help="tarayıcıyı kendiliğinden açma")
     s = a.parse_args()
     for akis in (sys.stdout, sys.stderr):
         akis.reconfigure(encoding="utf-8", errors="replace")
-    global PORTLAR, KURAL
+    global PORTLAR, KURAL, AD
+    if s.ad:
+        AD = s.ad.lower()[:-6] if s.ad.lower().endswith(".local") else s.ad.lower()
+        if not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?", AD):
+            sys.exit("! Ad yalnızca küçük İngilizce harf, rakam ve tire içerebilir. Örnek: --ad lab2")
+        AD += ".local"
     if s.port:
         PORTLAR, KURAL = (s.port,), "%s %d" % (KURAL, s.port)
     if s.kaldir:
         return duvar_kapat()
+    if s.kisayol:
+        return kisayol_ekle()
     print("\nROBOT FABRİKASI hazırlanıyor")
     try:
         Istek.sayfalar = sayfalari_hazirla()
     except OSError as e:
         sys.exit("! Oyun dosyaları indirilemedi (%s). oyun.html ve skor.html dosyalarını bu klasöre koy." % e)
-    if not s.yerel and WIN and not duvar_ac(0):
-        print("! İzin verilmedi. Sunucu açılıyor ama çocuklar bağlanamayabilir.")
-    sunucu = None
-    for port in PORTLAR:
-        try:
-            sunucu = Sunucu(("127.0.0.1" if s.yerel else "0.0.0.0", port), Istek)
-            break
-        except OSError:
-            print("  Port %d kullanılamıyor." % port)
+    if not s.yerel:
+        if not WIN:
+            print("  Ağ ayarları için parola istenebilir. Yazarken görünmez, yazıp Enter'a bas.")
+        if not duvar_ac():
+            print("! Güvenlik duvarı izni verilemedi. Sunucu açılıyor ama çocuklar bağlanamayabilir.")
+    sunucu, port = port_ac("127.0.0.1" if s.yerel else "0.0.0.0")
     if not sunucu:
-        sys.exit("! Uygun port yok. Şöyle dene: python baslat.py --port 8765")
-    if not s.yerel and not WIN and not duvar_ac(port):
-        print("! Güvenlik duvarı açılamadı, çocuklar bağlanamayabilir.")
+        sys.exit("! Uygun port yok. Şöyle dene: python3 baslat.py --port 8765")
     Istek.skorlar = Skorlar(s.kayit)
     ek = "" if port == 80 else ":%d" % port
     adres = []
     if not s.yerel:
+        ipler = ip_listesi()
         try:
-            mdns_calistir()
+            if not (ipler and avahi_yayinla(ipler[0])):
+                mdns_calistir()
             adres.append(AD + ek)
         except OSError as e:
             print("  %s adı kullanılamıyor (%s), aşağıdaki sayısal adresi kullan." % (AD, e))
-        ipler = ip_listesi()
         adres += [i + ek for i in ipler]
         if not ipler:
             print("! Ağ bağlantısı bulunamadı. Bilgisayarı okul ağına bağlayıp yeniden başlat.")
@@ -416,4 +506,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        if "--bekle" in sys.argv:       # kısayolla açılınca pencere hemen kapanmasın
+            if isinstance(sys.exc_info()[1], SystemExit):
+                print(sys.exc_info()[1])
+            input("Kapatmak için Enter'a bas...")
