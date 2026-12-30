@@ -16,23 +16,27 @@ import argparse, atexit, ctypes, json, os, re, secrets, shutil, socket, struct, 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 KLASOR = os.path.dirname(os.path.abspath(__file__))
-KAYIT = os.path.join(KLASOR, "skorlar.json")
-KAYNAK = "https://kadirduyar.github.io/dersMateryalleri/robot-fabrikasi-skor/"
+KAYIT = os.path.join(KLASOR if os.access(KLASOR, os.W_OK) else os.path.expanduser("~"), "skorlar.json")
+DEPO = "https://github.com/KadirDuyar/dersMateryalleri"
+KAYNAKLAR = ("https://kadirduyar.github.io/dersMateryalleri/robot-fabrikasi-skor/", DEPO + "/raw/main/robot-fabrikasi-skor/")
 SAYFALAR = {"/": "oyun.html", "/skor": "skor.html"}
 AD = "robot.local"                      # çocukların tarayıcıya yazacağı ad
-PORTLAR = (80, 8080)                    # 80 doluysa 8080 denenir
+PORTLAR = (80, 8080, 8888)              # sırayla denenir
 KURAL = "Robot Fabrikasi Sinif Sunucusu"
 GOREVLER = ("bant av piksel oruntu bahce agac hat ressam kaynak uydurma kalkan anket patron").split()
 EN_COK_OYUNCU = 200
 WIN = os.name == "nt"
 KISAYOL = os.path.expanduser("~/.local/share/applications/robot-fabrikasi-sunucu.desktop")
 OZEL_AGLAR = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+UFW_AYAR = "/etc/ufw/ufw.conf"
+YETKI = None
 PORT_SINIRI = "/proc/sys/net/ipv4/ip_unprivileged_port_start"
 
 
 # ------------------------------------------------------------------ skorlar
 class Skorlar:
     """Sınıfların (oturumların) skorları. Her değişiklikte skorlar.json'a yazılır."""
+    uyarildi = False
 
     def __init__(self, dosya):
         self.dosya, self.kilit, self.oturumlar = dosya, threading.RLock(), []
@@ -54,6 +58,14 @@ class Skorlar:
         return self.oturumlar[-1]
 
     def yaz(self):
+        try:
+            self.dosyaya_yaz()
+        except OSError as e:            # disk dolu, klasör kilitli: ders bellekteki skorla sürer
+            if not self.uyarildi:
+                print("! Skorlar dosyaya yazılamıyor (%s). Yarışma sürüyor ama sunucuyu kapatma." % e)
+            self.uyarildi = True
+
+    def dosyaya_yaz(self):
         self.simdi["son"] = time.time()
         gecici = self.dosya + ".yeni"
         with open(gecici, "w", encoding="utf-8") as f:
@@ -127,6 +139,7 @@ def temiz(s, n):
 # ------------------------------------------------------------------ web sunucusu
 class Istek(BaseHTTPRequestHandler):
     skorlar = sayfalar = adresler = None
+    baglanan = set()
     server_version, sys_version = "RobotFabrikasi", ""
     timeout = 15
 
@@ -154,6 +167,10 @@ class Istek(BaseHTTPRequestHandler):
         yol = self.path.split("?")[0].rstrip("/") or "/"
         o = self.skorlar.simdi
         if yol in self.sayfalar:
+            kim = self.client_address[0]
+            if kim != "127.0.0.1" and kim not in self.baglanan:
+                self.baglanan.add(kim)
+                print("  Bağlandı: %s (toplam %d bilgisayar)" % (kim, len(self.baglanan)), flush=True)
             self.gonder(200, self.sayfalar[yol], "text/html; charset=utf-8")
         elif yol == "/api/durum":
             self.gonder(200, {"oturum": o["id"], "sinif": o["sinif"]})
@@ -272,14 +289,14 @@ def avahi_yayinla(ip):
     """Pardus'taki Avahi hizmeti adı duyurabiliyorsa onu kullanır."""
     komut = shutil.which("avahi-publish")
     if WIN or not komut:
-        return False
+        return None
     p = subprocess.Popen([komut, "-a", "-R", AD, ip], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         p.wait(1.5)
-        return False                    # hemen kapandıysa hizmet yok ya da ad kullanımda
+        return None                     # hemen kapandıysa hizmet yok ya da ad kullanımda
     except subprocess.TimeoutExpired:
         atexit.register(p.terminate)
-        return True
+        return p
 
 
 def mdns_calistir():
@@ -289,11 +306,7 @@ def mdns_calistir():
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
     s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
     s.bind(("", 5353))
-    for ip in ip_listesi():
-        try:
-            s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton("224.0.0.251") + socket.inet_aton(ip))
-        except OSError:
-            pass
+    mdns_katil(s)
 
     def dongu():
         while True:
@@ -311,6 +324,75 @@ def mdns_calistir():
             except OSError:
                 time.sleep(.2)
     threading.Thread(target=dongu, daemon=True).start()
+    return s
+
+
+def mdns_katil(s):
+    for ip in ip_listesi():
+        try:
+            s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton("224.0.0.251") + socket.inet_aton(ip))
+        except OSError:
+            pass                        # bu karta zaten katılınmış
+
+
+class Duyuru:
+    """Adresleri duyurur. Ders sırasında IP değişirse ya da kablo sonradan takılırsa yeniler."""
+
+    def __init__(self, ek):
+        self.ek, self.ipler, self.avahi, self.soket = ek, None, None, None
+        self.yenile()
+
+    def yenile(self):
+        ipler = ip_listesi()
+        if ipler == self.ipler and (self.avahi is None or self.avahi.poll() is None):
+            return False
+        self.ipler = ipler
+        if self.avahi:
+            self.avahi.terminate()
+        self.avahi = avahi_yayinla(ipler[0]) if ipler else None
+        ad = bool(self.avahi)
+        if not ad:
+            try:
+                if self.soket is None:
+                    self.soket = mdns_calistir()
+                else:
+                    mdns_katil(self.soket)
+                ad = True
+            except OSError as e:
+                print("  %s adı kullanılamıyor (%s), sayısal adresi kullan." % (AD, e))
+        Istek.adresler = ([AD + self.ek] if ad and ipler else []) + [i + self.ek for i in ipler]
+        return True
+
+    def izle(self):
+        while True:
+            time.sleep(15)
+            try:
+                if self.yenile():
+                    adresleri_yaz(self.ek)
+            except Exception as e:      # ağ anlık kopmuş olabilir, sonra yine denenir
+                print("  Ağ denetlenemedi:", e)
+
+
+def adresleri_yaz(ek):
+    adres = Istek.adresler
+    if not adres:
+        return print("\n! Ağ bağlantısı yok. Kabloyu tak ya da Wi-Fi'a bağlan, adres burada kendiliğinden çıkar.", flush=True)
+    print("\n  Çocuklar tarayıcıya yazsın (http:// dahil):")
+    for i in adres[:2]:
+        print("      http://%s" % i)
+    if adres[2:]:
+        print("  Bunlar açılmazsa dene: " + ", ".join("http://" + i for i in adres[2:]))
+    sys.stdout.flush()
+
+
+def uyutma():
+    """Ders sürerken Pardus'un bilgisayarı uykuya almasını önler. Sunucu kapanınca kendiliğinden biter."""
+    if not WIN and shutil.which("systemd-inhibit"):
+        try:
+            subprocess.Popen(["systemd-inhibit", "--what=idle:sleep", "--who=Robot Fabrikasi", "--why=Ders suruyor", "tail", "--pid=%d" % os.getpid(), "-f", "/dev/null"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
 
 
 # ------------------------------------------------------------------ güvenlik duvarı
@@ -349,6 +431,12 @@ def duvar_ac():
     ufw = sistem_komutu("ufw")
     if not ufw:
         return True                     # Pardus'ta ufw yoksa engel de yoktur
+    try:
+        with open(UFW_AYAR) as f:
+            if re.search(r"(?mi)^\s*ENABLED\s*=\s*no", f.read()):
+                return True             # duvar kapalı, parola sormaya gerek yok
+    except OSError:
+        pass
     c = sudo(ufw, "status")
     if c is None:
         return False
@@ -359,8 +447,23 @@ def sistem_komutu(ad):
     return shutil.which(ad, path=os.environ.get("PATH", "") + ":/usr/sbin:/sbin")
 
 
+def yetki_al():
+    """Parolayı bir kez sorar. Hesap yönetici değilse bir daha sormadan yetkisiz devam eder."""
+    global YETKI
+    if YETKI is None:
+        try:
+            YETKI = os.geteuid() == 0 or subprocess.run(["sudo", "-v"]).returncode == 0
+        except OSError:
+            YETKI = False
+        if not YETKI:
+            print("  Yönetici yetkisi alınamadı, yetkisiz devam ediliyor.")
+    return YETKI
+
+
 def sudo(*komut):
     """Yalnızca bu komutu yönetici olarak çalıştırır. Başarısızsa None döner."""
+    if not yetki_al():
+        return None
     try:
         r = subprocess.run(([] if os.geteuid() == 0 else ["sudo"]) + ["env", "LC_ALL=C"] + list(komut), stdout=subprocess.PIPE, universal_newlines=True)
     except OSError:
@@ -422,14 +525,26 @@ def kisayol_ekle():
 
 
 # ------------------------------------------------------------------ başlat
+def indir(ad):
+    for kaynak in KAYNAKLAR:
+        print("  %s indiriliyor: %s" % (ad, kaynak.split("/")[2]))
+        try:
+            with urllib.request.urlopen(kaynak + ad, timeout=15) as r:
+                veri = r.read()
+            if b"Robot Fabrikas" in veri and veri.rstrip().endswith(b"</html>"):
+                return veri
+            print("    Gelen dosya oyun değil (okulun engel sayfası olabilir).")
+        except OSError as e:
+            print("    Olmadı: %s" % e)
+    raise OSError(ad)
+
+
 def sayfalari_hazirla():
     hazir = {}
     for yol, ad in SAYFALAR.items():
         dosya = os.path.join(KLASOR, ad)
         if not os.path.exists(dosya):
-            print("  %s indiriliyor..." % ad)
-            with urllib.request.urlopen(KAYNAK + ad, timeout=30) as r:
-                veri = r.read()
+            veri = indir(ad)
             with open(dosya, "wb") as f:
                 f.write(veri)
         with open(dosya, "rb") as f:
@@ -466,7 +581,7 @@ def main():
     try:
         Istek.sayfalar = sayfalari_hazirla()
     except OSError as e:
-        sys.exit("! Oyun dosyaları indirilemedi (%s). oyun.html ve skor.html dosyalarını bu klasöre koy." % e)
+        sys.exit("! Oyun dosyası hazırlanamadı: %s\n  Çözüm: git clone %s\n  ya da oyun.html ve skor.html dosyalarını USB bellekle şu klasöre koy: %s" % (e, DEPO, KLASOR))
     if not s.yerel:
         if not WIN:
             print("  Ağ ayarları için parola istenebilir. Yazarken görünmez, yazıp Enter'a bas.")
@@ -477,26 +592,17 @@ def main():
         sys.exit("! Uygun port yok. Şöyle dene: python3 baslat.py --port 8765")
     Istek.skorlar = Skorlar(s.kayit)
     ek = "" if port == 80 else ":%d" % port
-    adres = []
+    Istek.adresler = []
     if not s.yerel:
-        ipler = ip_listesi()
-        try:
-            if not (ipler and avahi_yayinla(ipler[0])):
-                mdns_calistir()
-            adres.append(AD + ek)
-        except OSError as e:
-            print("  %s adı kullanılamıyor (%s), aşağıdaki sayısal adresi kullan." % (AD, e))
-        adres += [i + ek for i in ipler]
-        if not ipler:
-            print("! Ağ bağlantısı bulunamadı. Bilgisayarı okul ağına bağlayıp yeniden başlat.")
-    Istek.adresler = adres
+        duyuru = Duyuru(ek)
+        threading.Thread(target=duyuru.izle, daemon=True).start()
+        uyutma()
     tahta = "http://localhost%s/skor" % ek
-    print("\n  Çocuklar tarayıcıya yazsın:")
-    for i in adres[:2] or ["localhost" + ek]:
-        print("      http://%s" % i)
-    if adres[2:]:
-        print("  Bunlar açılmazsa dene: " + ", ".join("http://" + i for i in adres[2:]))
-    print("\n  Tahtadaki skor tablosu:  %s\n  Durdurmak için: Ctrl+C\n" % tahta)
+    if s.yerel:
+        print("\n  Yerel deneme: http://localhost%s" % ek)
+    else:
+        adresleri_yaz(ek)
+    print("\n  Tahtadaki skor tablosu:  %s\n  Durdurmak için: Ctrl+C\n" % tahta, flush=True)
     if not s.acma:
         threading.Timer(.5, webbrowser.open, (tahta,)).start()
     try:

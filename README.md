@@ -34,20 +34,96 @@ ARES-6'nın iki sürümü daha var: [Kriyo-Uyku ve Kargo görevli](https://kadir
 
 ## Skor tablolu sürüm (sınıf içi yarışma)
 
-[`robot-fabrikasi-skor`](robot-fabrikasi-skor) klasörü, Robot Fabrikası'nı öğretmen bilgisayarından sınıfa açar ve puanları canlı bir tabloda gösterir. Pardus'ta ek kurulum gerekmez, öğrenci bilgisayarlarına hiçbir şey yüklenmez.
+[`robot-fabrikasi-skor`](robot-fabrikasi-skor) klasörü, Robot Fabrikası'nı öğretmen bilgisayarından sınıfa açar ve puanları canlı bir tabloda gösterir. Öğrenci bilgisayarlarına hiçbir şey kurulmaz. Ders sırasında internet gerekmez, aynı yerel ağda olmak yeterlidir.
 
-**Pardus:** Öğretmen bilgisayarında uçbirimi aç, şunu yapıştır:
+### 1. İndir ve çalıştır (Pardus)
+
+Öğretmen bilgisayarında uçbirimi (terminal) aç. Aşağıdaki yollardan **biri** yeterli.
+
+**Yol A: git clone.** `github.io` kapalı ama `github.com` açıksa bunu kullan:
+
+```bash
+cd ~ && git clone --depth 1 https://github.com/KadirDuyar/dersMateryalleri.git && python3 ~/dersMateryalleri/robot-fabrikasi-skor/baslat.py
+```
+
+`git: komut yok` derse önce git'i kur:
+
+```bash
+sudo apt update && sudo apt install -y git
+```
+
+**Yol B: tek dosya.** `github.io` açılıyorsa:
 
 ```bash
 mkdir -p ~/robot-fabrikasi && cd ~/robot-fabrikasi && wget -O baslat.py https://kadirduyar.github.io/dersMateryalleri/robot-fabrikasi-skor/baslat.py && python3 baslat.py
 ```
 
-Sonraki derslerde `python3 ~/robot-fabrikasi/baslat.py` yeterli. Uygulama menüsüne kısayol eklemek için `python3 ~/robot-fabrikasi/baslat.py --kisayol`.
+**Yol C: USB bellek (en garantisi).** Evde [depo sayfasında](https://github.com/KadirDuyar/dersMateryalleri) **Code > Download ZIP** ile indir, ZIP'i aç, `robot-fabrikasi-skor` klasörünü USB belleğe kopyala. Okulda ev klasörüne yapıştır ve çalıştır:
 
-**Windows:** Klasörü indir, `BASLAT.bat` dosyasına çift tıkla (Python 3.7 veya üstü gerekir).
+```bash
+python3 ~/robot-fabrikasi-skor/baslat.py
+```
 
-1. Ağ ayarları için parola ya da izin istenirse ver.
-2. Çocuklar tarayıcıya `http://robot.local` ya da ekranda yazan sayısal adresi yazar.
-3. Her yeni sınıfta skor sayfasından **Yeni sınıf başlat**'a bas.
+### 2. Derste
 
-Skorlar yalnızca öğretmen bilgisayarındaki `skorlar.json` dosyasında tutulur, internete gönderilmez. Eklenen izni silmek için `--kaldir` seçeneğiyle çalıştır.
+1. Parola istenirse yaz, Enter'a bas. Yazarken ekranda görünmez.
+2. Skor tablosu açılır, tahtaya yansıt.
+3. Çocuklar tarayıcıya `http://robot.local` yazar. Açılmazsa tahtada yazan sayısal adresi yazarlar. Baştaki `http://` de yazılmalı.
+4. Bağlanan her bilgisayar uçbirimde "Bağlandı" diye görünür.
+5. Yeni sınıfta skor sayfasından **Yeni sınıf başlat**'a bas.
+6. Ders boyunca uçbirimi kapatma. Bitince `Ctrl+C`.
+
+Sunucu yanlışlıkla kapanırsa yeniden çalıştır. Skorlar durur, çocuklar kaldığı yerden devam eder.
+
+### Komutlar
+
+Aşağıdakiler Yol A içindir. Klasörün başka yerdeyse yolu ona göre değiştir.
+
+| İş | Komut |
+|---|---|
+| Başlat | `python3 ~/dersMateryalleri/robot-fabrikasi-skor/baslat.py` |
+| Menüye kısayol ekle | `python3 ~/dersMateryalleri/robot-fabrikasi-skor/baslat.py --kisayol` |
+| Son sürümü al | `git -C ~/dersMateryalleri pull` |
+| Başka port kullan | `python3 ~/dersMateryalleri/robot-fabrikasi-skor/baslat.py --port 8765` |
+| Aynı anda ikinci sınıf | `python3 ~/dersMateryalleri/robot-fabrikasi-skor/baslat.py --ad lab2` (adres `http://lab2.local` olur) |
+| Ağa açmadan dene | `python3 ~/dersMateryalleri/robot-fabrikasi-skor/baslat.py --yerel` |
+| Güvenlik duvarı iznini sil | `python3 ~/dersMateryalleri/robot-fabrikasi-skor/baslat.py --kaldir` |
+| Bilgisayarın adresini gör | `hostname -I` |
+
+### Sorun çıkarsa
+
+| Belirti | Çözüm |
+|---|---|
+| `robot.local` açılmıyor | Tahtadaki sayısal adresi yaz, örneğin `http://192.168.1.20`. Sonunda `:8080` varsa onu da yaz. |
+| Tarayıcı arama sonucu gösteriyor | Adresin başına `http://` yaz. `https` olmamalı. |
+| Sayısal adres de açılmıyor | Öğrenci bilgisayarında `ping 192.168.1.20` dene (kendi adresini yaz). Cevap yoksa bilgisayarlar farklı ağdadır ya da ağ cihazları birbirinden ayırıyordur. Hepsini aynı ağa, mümkünse kabloya bağla. Olmazsa B planına geç. |
+| `ping` cevap veriyor, sayfa açılmıyor | Güvenlik duvarı engelliyor olabilir. Sunucuyu yönetici yetkisi olan hesapla başlat. |
+| Tarayıcı "proxy" hatası veriyor | Tarayıcının ağ ayarlarında "vekil sunucu kullanma" listesine sunucunun adresini ekle. |
+| Yönetici parolam yok | Parola sorusunu Enter'a basarak geç. Sunucu 8080 portunda açılır. |
+| `Uygun port yok` | Sunucu zaten açık olabilir, diğer uçbirimi kapat. Ya da `--port 8765` ekle. |
+| `git clone` sertifika hatası veriyor | Okul ağının sertifikası bilgisayarda kurulu değildir. Yol C'yi kullan. |
+| Skor "bağlantı yok" diyor | Oyun sürer. Bağlantı gelince skor kendiliğinden gönderilir. |
+
+### B planı: skor tablosu olmadan
+
+**Dosyayı dağıt:** [`robot-fabrikasi.html`](robot-fabrikasi.html) dosyasını dosya paylaşımıyla ya da USB bellekle öğrenci bilgisayarlarına kopyala. Çift tıklayınca açılır, ağ ve internet gerekmez. Yarışma için çocuklar yıldızlarını okur, sen tahtaya yazarsın.
+
+**Bütün etkinlikleri öğretmen bilgisayarından aç:** Yerel ağ çalışıyor ama `github.io` kapalıysa bütün materyaller sınıfa şöyle açılır:
+
+```bash
+cd ~/dersMateryalleri && python3 -m http.server 8000
+```
+
+Çocuklar `http://` ile öğretmen bilgisayarının adresini ve sonuna `:8000` yazar, örneğin `http://192.168.1.20:8000`. Güvenlik duvarı açıksa bu porta ayrıca izin gerekir.
+
+### Bilgisayar yeter mi?
+
+4 çekirdekli, 8 GB RAM'li bir öğretmen bilgisayarı 25 öğrenciye rahat yeter. Oyun öğrencinin kendi bilgisayarında çalışır, sunucu yalnızca sayfayı ve skorları gönderir. 25 öğrencilik denemede sunucu yaklaşık 26 MB bellek kullandı.
+
+### Puanlama ve gizlilik
+
+Her yıldız 100 puan. İlk denemedeki her yanlış 5 puan götürür, görev başına en çok 50. Skorlar yalnızca öğretmen bilgisayarındaki `skorlar.json` dosyasında tutulur, internete gönderilmez. Bu yarışma içindir, not vermek için tek başına kullanma.
+
+### Windows
+
+Klasörü indir, `BASLAT.bat` dosyasına çift tıkla (Python 3.7 veya üstü gerekir). Güvenlik duvarı izni sorulursa **Evet**'e bas.
